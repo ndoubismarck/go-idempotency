@@ -1,2 +1,4 @@
 github.com/lib/pq v1.12.3 h1:tTWxr2YLKwIvK90ZXEw8GP7UFHtcbTtty8zsI+YjrfQ=
 github.com/lib/pq v1.12.3/go.mod h1:/p+8NSbOcwzAEI7wiMXFlgydTwcgTr3OSKMsD2BitpA=
+github.com/ndoubismarck/go-idempotency v0.1.0 h1:FhabFto6ayoQcgxxG23yC6u2Fqt/IaUUsKZjZoeytG8=
+github.com/ndoubismarck/go-idempotency v0.1.0/go.mod h1:9WM6iAIi4mvlBc/1PxcebJau07MdP/e4bifaQ8g1hkI=

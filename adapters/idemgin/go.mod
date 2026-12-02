@@ -4,7 +4,7 @@ go 1.22
 
 require (
 	github.com/gin-gonic/gin v1.10.0
-	github.com/ndoubismarck/go-idempotency v0.0.0
+	github.com/ndoubismarck/go-idempotency v0.1.0
 )
 
 require (
@@ -35,7 +35,3 @@ require (
 	google.golang.org/protobuf v1.34.1 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
-
-// Local development only. Removed at release time, when the require above
-// points at a tagged version of the core module.
-replace github.com/ndoubismarck/go-idempotency => ../..

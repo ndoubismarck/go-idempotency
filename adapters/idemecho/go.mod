@@ -4,7 +4,7 @@ go 1.22
 
 require (
 	github.com/labstack/echo/v4 v4.12.0
-	github.com/ndoubismarck/go-idempotency v0.0.0
+	github.com/ndoubismarck/go-idempotency v0.1.0
 )
 
 require (
@@ -18,7 +18,3 @@ require (
 	golang.org/x/sys v0.19.0 // indirect
 	golang.org/x/text v0.14.0 // indirect
 )
-
-// Local development only. Removed at release time, when the require above
-// points at a tagged version of the core module.
-replace github.com/ndoubismarck/go-idempotency => ../..
