@@ -4,7 +4,7 @@ go 1.22
 
 require (
 	github.com/labstack/echo/v4 v4.12.0
-	github.com/ndoubismarck/go-idempotency v0.0.0
+	github.com/ndoubismarck/go-idempotency v0.1.0
 	github.com/ndoubismarck/go-idempotency/adapters/idemecho v0.0.0
 )
 

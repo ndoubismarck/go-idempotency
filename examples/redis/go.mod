@@ -3,7 +3,7 @@ module github.com/ndoubismarck/go-idempotency/examples/redis
 go 1.22
 
 require (
-	github.com/ndoubismarck/go-idempotency v0.0.0
+	github.com/ndoubismarck/go-idempotency v0.1.0
 	github.com/ndoubismarck/go-idempotency/store/redis v0.0.0
 	github.com/redis/go-redis/v9 v9.7.3
 )

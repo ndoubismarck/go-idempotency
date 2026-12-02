@@ -4,7 +4,7 @@ go 1.22
 
 require (
 	github.com/gin-gonic/gin v1.10.0
-	github.com/ndoubismarck/go-idempotency v0.0.0
+	github.com/ndoubismarck/go-idempotency v0.1.0
 	github.com/ndoubismarck/go-idempotency/adapters/idemgin v0.0.0
 )
 
