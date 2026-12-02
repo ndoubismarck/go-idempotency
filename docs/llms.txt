@@ -1,0 +1,23 @@
+# go-idempotency
+
+> Go library providing Idempotency-Key HTTP middleware. It makes HTTP requests safe to retry (POST and PATCH by default, other methods configurable) by running the handler once per key and replaying the stored response for retries. Works with net/http, chi, gorilla/mux, Gin and Echo. Stores: in-memory, Redis, PostgreSQL. Follows the IETF Idempotency-Key header draft. Zero dependencies in the core module.
+
+Module path: github.com/ndoubismarck/go-idempotency (package name: idempotency). Go 1.22+. MIT license.
+
+Behavior: first request runs and its response is stored; same key + same request replays the response with header "Idempotent-Replayed: true"; same key + different request returns 422; same key while still running returns 409; 5xx responses and panics are not stored.
+
+## Docs
+
+- [Documentation site](https://ndoubismarck.github.io/go-idempotency/): single-page docs with install, behavior table, stores, frameworks, options and FAQ
+- [README](https://github.com/ndoubismarck/go-idempotency/blob/main/README.md): overview, quickstart, configuration
+- [How it works](https://github.com/ndoubismarck/go-idempotency/blob/main/docs/how-it-works.md): request flow, lock tokens, expiry
+- [Stores](https://github.com/ndoubismarck/go-idempotency/blob/main/docs/stores.md): memory, Redis, PostgreSQL, writing a custom store
+- [Frameworks](https://github.com/ndoubismarck/go-idempotency/blob/main/docs/frameworks.md): net/http, chi, gorilla/mux, Gin, Echo
+- [API reference](https://pkg.go.dev/github.com/ndoubismarck/go-idempotency)
+
+## Examples
+
+- [Basic net/http server](https://github.com/ndoubismarck/go-idempotency/blob/main/examples/basic/main.go)
+- [Per-user key scoping](https://github.com/ndoubismarck/go-idempotency/blob/main/examples/scoped/main.go)
+- [Every option](https://github.com/ndoubismarck/go-idempotency/blob/main/examples/options/main.go)
+- [Gin](https://github.com/ndoubismarck/go-idempotency/blob/main/examples/gin/main.go), [Echo](https://github.com/ndoubismarck/go-idempotency/blob/main/examples/echo/main.go), [Redis](https://github.com/ndoubismarck/go-idempotency/blob/main/examples/redis/main.go), [PostgreSQL](https://github.com/ndoubismarck/go-idempotency/blob/main/examples/postgres/main.go)

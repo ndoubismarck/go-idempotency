@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ndoubismarck.github.io/go-idempotency/sitemap.xml

@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>go-idempotency: Idempotency-Key middleware for Go HTTP APIs</title>
+<meta name="description" content="go-idempotency is a Go library that makes HTTP requests safe to retry. It runs your handler once per Idempotency-Key and replays the stored response. Works with net/http, Gin and Echo, with memory, Redis and PostgreSQL stores.">
+<link rel="canonical" href="https://ndoubismarck.github.io/go-idempotency/">
+<meta name="robots" content="index, follow, max-snippet:-1">
+<meta name="theme-color" content="#00758f">
+<meta property="og:type" content="website">
+<meta property="og:title" content="go-idempotency: Idempotency-Key middleware for Go HTTP APIs">
+<meta property="og:description" content="Make HTTP requests safe to retry in Go. One execution per key, stored responses replayed, memory, Redis and PostgreSQL stores.">
+<meta property="og:url" content="https://ndoubismarck.github.io/go-idempotency/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="text/plain" href="llms.txt" title="llms.txt">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2300758f'/%3E%3Cpath d='M9 17l5 5 9-11' fill='none' stroke='%23fff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareSourceCode",
+      "name": "go-idempotency",
+      "description": "Idempotency-Key HTTP middleware for Go. Makes HTTP requests safe to retry by running the handler once per key and replaying the stored response.",
+      "programmingLanguage": "Go",
+      "runtimePlatform": "Go 1.22+",
+      "license": "https://opensource.org/licenses/MIT",
+      "codeRepository": "https://github.com/ndoubismarck/go-idempotency",
+      "url": "https://ndoubismarck.github.io/go-idempotency/",
+      "dateModified": "2026-12-02"
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "What is an idempotency key?",
+          "acceptedAnswer": {"@type": "Answer", "text": "An idempotency key is a unique value a client sends in the Idempotency-Key header with a request. The server runs the request once and returns the same stored response for every retry that uses the same key, so a retry never repeats the side effect, such as charging a card twice."}
+        },
+        {
+          "@type": "Question",
+          "name": "How do I make a POST request idempotent in Go?",
+          "acceptedAnswer": {"@type": "Answer", "text": "Wrap your handler with go-idempotency: create a store, call idempotency.New(store), and use mw.Handler(yourHandler). Requests that carry an Idempotency-Key header run once, and retries with the same key get the original response."}
+        },
+        {
+          "@type": "Question",
+          "name": "How is this different from a unique constraint in my database?",
+          "acceptedAnswer": {"@type": "Answer", "text": "A constraint rejects the duplicate with an error. Idempotency returns the original response, so a client recovering from a timeout cannot tell a retry from the first attempt."}
+        },
+        {
+          "@type": "Question",
+          "name": "Does go-idempotency work behind a load balancer?",
+          "acceptedAnswer": {"@type": "Answer", "text": "Yes, with the Redis or PostgreSQL store, which are shared across instances. The in-memory store is per-process, so use it only for tests and single-instance services."}
+        },
+        {
+          "@type": "Question",
+          "name": "What happens when the same key is used with a different request?",
+          "acceptedAnswer": {"@type": "Answer", "text": "The middleware returns 422 Unprocessable Entity. If the first request with that key is still running, a duplicate gets 409 Conflict with a Retry-After header."}
+        },
+        {
+          "@type": "Question",
+          "name": "Does go-idempotency work with Gin, Echo, chi or gorilla/mux?",
+          "acceptedAnswer": {"@type": "Answer", "text": "Yes. It is standard net/http middleware, so it works with chi and gorilla/mux directly. Separate adapter modules are provided for Gin (idemgin) and Echo (idemecho)."}
+        },
+        {
+          "@type": "Question",
+          "name": "Can I write my own store?",
+          "acceptedAnswer": {"@type": "Answer", "text": "Yes. Implement the three-method Store interface and run the shared storetest conformance suite against it."}
+        }
+      ]
+    }
+  ]
+}
+</script>
+
+<style>
+:root {
+  --bg: #ffffff; --surface: #f4f7f9; --text: #14232b; --muted: #546a75;
+  --accent: #00758f; --accent-text: #ffffff; --border: #d9e2e7; --code-bg: #0f2027; --code-text: #e6f1f5;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0c171c; --surface: #12232a; --text: #e6eef2; --muted: #9bb0ba;
+    --accent: #4cc3dc; --accent-text: #06161b; --border: #23383f; --code-bg: #08110f; --code-text: #e6f1f5;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+a { color: var(--accent); }
+.wrap { max-width: 880px; margin: 0 auto; padding: 0 16px; }
+header.site { border-bottom: 1px solid var(--border); }
+header.site .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; justify-content: space-between; padding-top: 14px; padding-bottom: 14px; }
+header.site strong { font-size: 1.05rem; }
+nav a { margin-right: 16px; text-decoration: none; color: var(--muted); font-size: .95rem; }
+nav a:hover { color: var(--accent); }
+.hero { padding: 56px 0 32px; }
+h1 { font-size: clamp(1.9rem, 5vw, 2.8rem); line-height: 1.15; margin: 0 0 16px; letter-spacing: -.02em; }
+.lead { font-size: 1.15rem; color: var(--muted); max-width: 62ch; margin: 0 0 24px; }
+.btn { display: inline-block; padding: 10px 18px; border-radius: 8px; background: var(--accent); color: var(--accent-text); text-decoration: none; font-weight: 600; margin: 0 8px 8px 0; }
+.btn.alt { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+h2 { font-size: 1.5rem; margin: 48px 0 12px; letter-spacing: -.01em; }
+h3 { font-size: 1.1rem; margin: 28px 0 8px; }
+section { scroll-margin-top: 16px; }
+ul.points { padding-left: 20px; }
+pre { background: var(--code-bg); color: var(--code-text); padding: 16px; border-radius: 10px; overflow-x: auto; font-size: .88rem; line-height: 1.55; }
+code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .9em; }
+:not(pre) > code { background: var(--surface); padding: 2px 6px; border-radius: 5px; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .95rem; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { background: var(--surface); }
+details { border: 1px solid var(--border); border-radius: 10px; padding: 4px 16px; margin: 10px 0; background: var(--surface); }
+summary { cursor: pointer; font-weight: 600; padding: 10px 0; }
+footer { margin-top: 64px; border-top: 1px solid var(--border); padding: 24px 0 40px; color: var(--muted); font-size: .92rem; }
+.badges img { height: 20px; margin: 0 6px 6px 0; }
+</style>
+</head>
+<body>
+<header class="site">
+  <div class="wrap">
+    <strong>go-idempotency</strong>
+    <nav aria-label="Sections">
+      <a href="#install">Install</a>
+      <a href="#how-it-works">How it works</a>
+      <a href="#stores">Stores</a>
+      <a href="#frameworks">Frameworks</a>
+      <a href="#options">Options</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/ndoubismarck/go-idempotency">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <h1>Idempotency-Key middleware for Go HTTP APIs</h1>
+    <p class="lead">Make HTTP requests safe to retry. A network timeout or a double-click never charges a customer twice or creates a duplicate order.</p>
+    <a class="btn" href="#install">Get started</a>
+    <a class="btn alt" href="https://pkg.go.dev/github.com/ndoubismarck/go-idempotency">API reference</a>
+    <p class="badges">
+      <a href="https://pkg.go.dev/github.com/ndoubismarck/go-idempotency"><img alt="Go Reference" src="https://pkg.go.dev/badge/github.com/ndoubismarck/go-idempotency.svg"></a>
+      <a href="https://github.com/ndoubismarck/go-idempotency/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/ndoubismarck/go-idempotency/actions/workflows/ci.yml/badge.svg"></a>
+      <img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-blue.svg">
+    </p>
+  </div>
+
+  <section id="what">
+    <h2>What it does</h2>
+    <p>A client sends <code>POST /payments</code>. Your server charges the card, but the response is lost to a timeout. The client retries, and the customer is charged twice.</p>
+    <p>With an <strong>idempotency key</strong>, the client sends the same <code>Idempotency-Key</code> header on every retry. The first request runs. Every retry gets the original response back without running your handler again.</p>
+    <ul class="points">
+      <li>Works with plain <code>net/http</code>, chi, gorilla/mux, Gin and Echo</li>
+      <li>Stores: in-memory, Redis (single, Cluster, Sentinel) and PostgreSQL (any <code>database/sql</code> driver)</li>
+      <li>Follows the IETF <a href="https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/">Idempotency-Key HTTP header draft</a></li>
+      <li>Zero dependencies in the core. Each store and adapter is its own module</li>
+      <li>Exactly one request runs per key, even across many servers</li>
+    </ul>
+  </section>
+
+  <section id="install">
+    <h2>Install</h2>
+    <p>Requires Go 1.22 or later.</p>
+<pre><code>go get github.com/ndoubismarck/go-idempotency</code></pre>
+
+    <h3>Quickstart</h3>
+<pre><code>package main
+
+import (
+	"net/http"
+
+	"github.com/ndoubismarck/go-idempotency"
+	"github.com/ndoubismarck/go-idempotency/store/memory"
+)
+
+func main() {
+	store := memory.New()
+	defer store.Close()
+
+	mw := idempotency.New(store)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /payments", createPayment)
+
+	http.ListenAndServe(":8080", mw.Handler(mux))
+}</code></pre>
+    <p>Then retry with the same key:</p>
+<pre><code>curl -i -X POST localhost:8080/payments -H 'Idempotency-Key: 8e03978e' -d '{"amount":100}'
+curl -i -X POST localhost:8080/payments -H 'Idempotency-Key: 8e03978e' -d '{"amount":100}'
+# second response: same body, plus "Idempotent-Replayed: true"</code></pre>
+  </section>
+
+  <section id="how-it-works">
+    <h2>How it works</h2>
+    <p>For every protected request (<code>POST</code> and <code>PATCH</code> by default) that carries an <code>Idempotency-Key</code> header, the middleware fingerprints the request (method, path, query and body) and checks the store.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Situation</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td>First time this key is seen</td><td>Handler runs and the response is stored</td></tr>
+        <tr><td>Same key, same request, finished</td><td>Stored response is replayed with <code>Idempotent-Replayed: true</code></td></tr>
+        <tr><td>Same key, same request, still running</td><td><code>409 Conflict</code> with <code>Retry-After</code></td></tr>
+        <tr><td>Same key, different request</td><td><code>422 Unprocessable Entity</code></td></tr>
+        <tr><td>Handler returns 5xx or panics</td><td>Nothing is stored and the key is released so the client can retry</td></tr>
+        <tr><td>No key on the request</td><td>Passes through unprotected, or <code>400</code> with <code>WithRequiredKey(true)</code></td></tr>
+        <tr><td>Store unreachable</td><td><code>503 Service Unavailable</code>. The handler does not run</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Errors produced by the middleware use <a href="https://www.rfc-editor.org/rfc/rfc9457">RFC 9457 Problem Details</a>. Replace them with <code>WithErrorWriter</code>.</p>
+    <p>Each request takes a random lock token, and only the holder can complete or release the key. If a slow handler outlives the lock timeout and a retry takes over, the slow request's late result is rejected, so nothing is overwritten. See <a href="https://github.com/ndoubismarck/go-idempotency/blob/main/docs/how-it-works.md">how it works</a> for the full request flow.</p>
+  </section>
+
+  <section id="stores">
+    <h2>Stores</h2>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Store</th><th>Import</th><th>Use it for</th></tr></thead>
+      <tbody>
+        <tr><td>Memory</td><td><code>.../store/memory</code></td><td>Tests, local development, single-instance services</td></tr>
+        <tr><td>Redis</td><td><code>.../store/redis</code></td><td>Multiple instances, fast, automatic expiry</td></tr>
+        <tr><td>PostgreSQL</td><td><code>.../store/postgres</code></td><td>Multiple instances with no extra infrastructure if you already run Postgres</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Each store is its own Go module, so using Redis never pulls in a Postgres driver.</p>
+<pre><code>// Redis
+client := redis.NewClient(&amp;redis.Options{Addr: "localhost:6379"})
+store := idemredis.New(client)
+
+// PostgreSQL (any database/sql driver)
+db, _ := sql.Open("pgx", os.Getenv("DATABASE_URL"))
+store, _ := postgres.New(db)
+store.Migrate(ctx)</code></pre>
+    <p>Details and how to write your own store: <a href="https://github.com/ndoubismarck/go-idempotency/blob/main/docs/stores.md">stores guide</a>.</p>
+  </section>
+
+  <section id="frameworks">
+    <h2>Frameworks</h2>
+<pre><code>// net/http, chi, gorilla/mux: use the standard middleware
+handler := mw.Handler(router)
+
+// Gin
+router.Use(idemgin.Middleware(mw))  // github.com/ndoubismarck/go-idempotency/adapters/idemgin
+
+// Echo
+e.Use(idemecho.Middleware(mw))      // github.com/ndoubismarck/go-idempotency/adapters/idemecho</code></pre>
+    <p>Use the Echo adapter rather than <code>echo.WrapMiddleware</code>. Echo renders handler errors after middleware finishes, so <code>WrapMiddleware</code> would store an empty 200 instead of the real error. More in the <a href="https://github.com/ndoubismarck/go-idempotency/blob/main/docs/frameworks.md">frameworks guide</a>.</p>
+  </section>
+
+  <section id="options">
+    <h2>Configuration</h2>
+<pre><code>mw := idempotency.New(store,
+	idempotency.WithTTL(24*time.Hour),           // how long responses are replayable
+	idempotency.WithLockTimeout(30*time.Second), // above your slowest handler
+	idempotency.WithKeyScope(userIDFromRequest), // per-user keys (recommended)
+)</code></pre>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Option</th><th>Default</th><th>Purpose</th></tr></thead>
+      <tbody>
+        <tr><td><code>WithTTL</code></td><td>24h</td><td>How long completed responses are kept for replay</td></tr>
+        <tr><td><code>WithLockTimeout</code></td><td>30s</td><td>How long a key stays locked while running. Frees the key after a crash</td></tr>
+        <tr><td><code>WithKeyScope</code></td><td>none</td><td>Namespace keys per user or client so they can't collide</td></tr>
+        <tr><td><code>WithMethods</code></td><td>POST, PATCH</td><td>Which HTTP methods are protected</td></tr>
+        <tr><td><code>WithRequiredKey</code></td><td>false</td><td>Reject protected requests without a key (<code>400</code>)</td></tr>
+        <tr><td><code>WithHeader</code></td><td><code>Idempotency-Key</code></td><td>Header that carries the key</td></tr>
+        <tr><td><code>WithCacheable</code></td><td>status &lt; 500</td><td>Which response statuses are stored</td></tr>
+        <tr><td><code>WithMaxBodySize</code></td><td>1 MiB</td><td>Larger request bodies get <code>413</code></td></tr>
+        <tr><td><code>WithMaxResponseSize</code></td><td>1 MiB</td><td>Larger responses are sent but not stored</td></tr>
+        <tr><td><code>WithFingerprint</code></td><td>method + path + query + body</td><td>Custom request fingerprint</td></tr>
+        <tr><td><code>WithErrorWriter</code></td><td>Problem Details JSON</td><td>Custom error responses</td></tr>
+        <tr><td><code>WithStoreErrorHandler</code></td><td>none</td><td>Callback for store failures the client never sees</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3>Scope keys per user</h3>
+    <p>In a multi-user API, two customers could send the same key. Scope keys so they never collide, and register the middleware after your authentication middleware:</p>
+<pre><code>idempotency.WithKeyScope(func(r *http.Request) string {
+	return auth.UserID(r.Context())
+})</code></pre>
+  </section>
+
+  <section id="clients">
+    <h2>Guidance for API clients</h2>
+    <ul class="points">
+      <li>Generate a fresh random key (a UUID v4 works) for each new operation, and reuse it for every retry of that operation.</li>
+      <li>Retry on network errors, <code>409</code> (after <code>Retry-After</code>) and <code>5xx</code>. Don't retry <code>422</code>. It means the key was reused for a different request.</li>
+      <li>Keys are replayable for the configured TTL (24 hours by default).</li>
+    </ul>
+  </section>
+
+  <section id="guarantees">
+    <h2>Guarantees and limits</h2>
+    <ul class="points">
+      <li><strong>One execution per key</strong> while the record is live, across all instances sharing a Redis or Postgres store.</li>
+      <li><strong>Crash safety:</strong> if a server dies mid-request, the key unlocks after <code>WithLockTimeout</code> and the client's retry runs the handler again. Make side effects outside your database safe to repeat, or keep the lock timeout above your slowest request.</li>
+      <li><strong>Streaming responses</strong> work, but are only stored up to <code>WithMaxResponseSize</code>.</li>
+      <li><strong>Not a replacement for database constraints.</strong> Unique indexes are still the last line of defence.</li>
+    </ul>
+  </section>
+
+  <section id="examples">
+    <h2>Examples</h2>
+    <p>Runnable programs, each with <code>curl</code> commands in its header comment:</p>
+    <ul class="points">
+      <li><a href="https://github.com/ndoubismarck/go-idempotency/tree/main/examples/basic">basic</a>: minimal setup with the in-memory store</li>
+      <li><a href="https://github.com/ndoubismarck/go-idempotency/tree/main/examples/scoped">scoped</a>: per-user keys, custom error format, store error logging</li>
+      <li><a href="https://github.com/ndoubismarck/go-idempotency/tree/main/examples/options">options</a>: every option on its own route</li>
+      <li><a href="https://github.com/ndoubismarck/go-idempotency/tree/main/examples/gin">gin</a> and <a href="https://github.com/ndoubismarck/go-idempotency/tree/main/examples/echo">echo</a>: framework adapters</li>
+      <li><a href="https://github.com/ndoubismarck/go-idempotency/tree/main/examples/redis">redis</a> and <a href="https://github.com/ndoubismarck/go-idempotency/tree/main/examples/postgres">postgres</a>: shared stores</li>
+    </ul>
+  </section>
+
+  <section id="faq">
+    <h2>FAQ</h2>
+    <details>
+      <summary>What is an idempotency key?</summary>
+      <p>A unique value a client sends in the <code>Idempotency-Key</code> header with a request. The server runs the request once and returns the same stored response for every retry that uses the same key, so a retry never repeats the side effect, such as charging a card twice.</p>
+    </details>
+    <details>
+      <summary>How do I make a POST request idempotent in Go?</summary>
+      <p>Wrap your handler with go-idempotency: create a store, call <code>idempotency.New(store)</code>, and use <code>mw.Handler(yourHandler)</code>. Requests that carry an <code>Idempotency-Key</code> header run once, and retries with the same key get the original response.</p>
+    </details>
+    <details>
+      <summary>How is this different from a unique constraint in my database?</summary>
+      <p>A constraint rejects the duplicate with an error. Idempotency returns the <em>original</em> response, so a client recovering from a timeout cannot tell a retry from the first attempt.</p>
+    </details>
+    <details>
+      <summary>Does it work behind a load balancer?</summary>
+      <p>Yes, with the Redis or PostgreSQL store, which are shared across instances. The in-memory store is per-process, so use it only for tests and single-instance services.</p>
+    </details>
+    <details>
+      <summary>What happens when the same key is used with a different request?</summary>
+      <p>The middleware returns <code>422 Unprocessable Entity</code>. If the first request with that key is still running, a duplicate gets <code>409 Conflict</code> with a <code>Retry-After</code> header.</p>
+    </details>
+    <details>
+      <summary>Does it work with Gin, Echo, chi or gorilla/mux?</summary>
+      <p>Yes. It is standard <code>net/http</code> middleware, so it works with chi and gorilla/mux directly. Separate adapter modules are provided for Gin (<code>idemgin</code>) and Echo (<code>idemecho</code>).</p>
+    </details>
+    <details>
+      <summary>Can I write my own store?</summary>
+      <p>Yes. Implement the three-method <code>Store</code> interface and run the shared <code>storetest</code> conformance suite against it.</p>
+    </details>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>
+      <a href="https://github.com/ndoubismarck/go-idempotency">GitHub</a> ·
+      <a href="https://pkg.go.dev/github.com/ndoubismarck/go-idempotency">pkg.go.dev</a> ·
+      <a href="https://github.com/ndoubismarck/go-idempotency/blob/main/CHANGELOG.md">Changelog</a> ·
+      <a href="llms.txt">llms.txt</a> ·
+      MIT licensed
+    </p>
+  </div>
+</footer>
+</body>
+</html>

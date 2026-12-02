@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.module }} (Go ${{ matrix.go }})
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ['1.22', 'stable']
+        module:
+          - .
+          - store/redis
+          - store/postgres
+          - adapters/idemgin
+          - adapters/idemecho
+          - examples/gin
+          - examples/echo
+          - examples/redis
+          - examples/postgres
+
+    services:
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+
+    env:
+      REDIS_URL: redis://localhost:6379/0
+      POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go }}
+          cache-dependency-path: '**/go.sum'
+
+      - name: Check formatting
+        working-directory: ${{ matrix.module }}
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Run gofmt on:"; echo "$unformatted"; exit 1
+          fi
+
+      - name: Check go.mod and go.sum are tidy
+        if: matrix.go == 'stable'
+        working-directory: ${{ matrix.module }}
+        env:
+          GOWORK: 'off'
+        run: |
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum || {
+            echo "::error::Run 'go mod tidy' in ${{ matrix.module }} and commit the result."; exit 1; }
+
+      # Test every module against the local core module, before and after the
+      # nested modules stop using replace directives.
+      - name: Set up workspace
+        run: go work init . ./store/redis ./store/postgres ./adapters/idemgin ./adapters/idemecho ./examples/gin ./examples/echo ./examples/redis ./examples/postgres
+
+      - name: Vet
+        working-directory: ${{ matrix.module }}
+        run: go vet ./...
+
+      - name: Test
+        working-directory: ${{ matrix.module }}
+        run: go test -race -count=1 -coverprofile=coverage.out ./...
+
+  lint:
+    name: staticcheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache-dependency-path: '**/go.sum'
+      - name: Set up workspace
+        run: go work init . ./store/redis ./store/postgres ./adapters/idemgin ./adapters/idemecho ./examples/gin ./examples/echo ./examples/redis ./examples/postgres
+      - name: Run staticcheck
+        run: |
+          go install honnef.co/go/tools/cmd/staticcheck@latest
+          for m in . store/redis store/postgres adapters/idemgin adapters/idemecho examples/gin examples/echo examples/redis examples/postgres; do
+            (cd $m && staticcheck ./...) || exit 1
+          done
