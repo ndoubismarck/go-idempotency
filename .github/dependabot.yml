@@ -12,6 +12,10 @@ updates:
     directory: /store/redis
     schedule:
       interval: monthly
+    ignore:
+      # Newer releases require a Go version above the supported Go 1.22.
+      - dependency-name: github.com/redis/go-redis/v9
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
   - package-ecosystem: gomod
     directory: /store/postgres
     schedule:
@@ -20,7 +24,15 @@ updates:
     directory: /adapters/idemgin
     schedule:
       interval: monthly
+    ignore:
+      # Newer releases require a Go version above the supported Go 1.22.
+      - dependency-name: github.com/gin-gonic/gin
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
   - package-ecosystem: gomod
     directory: /adapters/idemecho
     schedule:
       interval: monthly
+    ignore:
+      # Newer releases require a Go version above the supported Go 1.22.
+      - dependency-name: github.com/labstack/echo/v4
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
