@@ -21,6 +21,12 @@ func (rec *recorder) WriteHeader(code int) {
 	if rec.wrote {
 		return
 	}
+	// Informational responses such as 103 Early Hints may precede the final
+	// response. Pass them through without treating them as the final status.
+	if code >= 100 && code <= 199 && code != http.StatusSwitchingProtocols {
+		rec.ResponseWriter.WriteHeader(code)
+		return
+	}
 	rec.wrote = true
 	rec.status = code
 	rec.header = rec.ResponseWriter.Header().Clone()
