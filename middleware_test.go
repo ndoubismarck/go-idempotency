@@ -431,3 +431,40 @@ func BenchmarkReplay(b *testing.B) {
 		h.ServeHTTP(httptest.NewRecorder(), r)
 	}
 }
+
+func TestInformationalStatusIsNotFinal(t *testing.T) {
+	var calls atomic.Int32
+	st := memory.New()
+	t.Cleanup(func() { st.Close() })
+	h := idempotency.New(st).Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Link", "</style.css>; rel=preload; as=style")
+		w.WriteHeader(http.StatusEarlyHints)
+		w.WriteHeader(http.StatusCreated)
+		io.WriteString(w, "created")
+	}))
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+
+	post := func() *http.Response {
+		t.Helper()
+		req, _ := http.NewRequest("POST", srv.URL+"/payments", strings.NewReader("x"))
+		req.Header.Set("Idempotency-Key", "k1")
+		resp, err := srv.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { resp.Body.Close() })
+		return resp
+	}
+
+	for i, resp := range []*http.Response{post(), post()} {
+		body, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != http.StatusCreated || string(body) != "created" {
+			t.Fatalf("request %d: got %d %q, want 201 %q", i+1, resp.StatusCode, body, "created")
+		}
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("handler ran %d times, want 1", calls.Load())
+	}
+}
